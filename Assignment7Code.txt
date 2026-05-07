@@ -1,0 +1,362 @@
+-------------------------------MySQL Code--------------------------------------------------------
+
+CREATE DATABASE studentdb;
+
+USE studentdb;
+
+CREATE TABLE students (
+    id INT PRIMARY KEY,
+    name VARCHAR(50),
+    course VARCHAR(50),
+    marks INT
+);
+
+INSERT INTO students VALUES (1, 'Amit', 'Computer', 85);
+INSERT INTO students VALUES (2, 'Neha', 'IT', 90);
+INSERT INTO students VALUES (3, 'Rahul', 'ENTC', 78);
+
+SELECT * FROM students;
+
+
+-----------------------------------server.py---------------------------------------------------
+
+from flask import Flask, jsonify, request
+from flask_cors import CORS
+import mysql.connector
+
+app = Flask(__name__)
+CORS(app)
+
+# MySQL Connection
+db = mysql.connector.connect(
+    host="localhost",
+    user="root",
+    password="password",   
+    database="studentdb"
+)
+
+cursor = db.cursor()
+
+@app.route("/", methods=["GET"])
+def home():
+    return "Student Web Service with MySQL Running!"
+
+# GET all students
+@app.route("/students", methods=["GET"])
+def get_all_students():
+    cursor.execute("SELECT * FROM students")
+    result = cursor.fetchall()
+
+    students = []
+    for row in result:
+        students.append({
+            "id": row[0],
+            "name": row[1],
+            "course": row[2],
+            "marks": row[3]
+        })
+
+    return jsonify(students)
+
+# GET student by ID
+@app.route("/students/<int:sid>", methods=["GET"])
+def get_student_by_id(sid):
+    cursor.execute("SELECT * FROM students WHERE id=%s", (sid,))
+    row = cursor.fetchone()
+
+    if row:
+        student = {
+            "id": row[0],
+            "name": row[1],
+            "course": row[2],
+            "marks": row[3]
+        }
+        return jsonify(student)
+
+    return jsonify({"error": "Student not found"}), 404
+
+# POST add student
+@app.route("/addStudent", methods=["POST"])
+def add_student():
+    data = request.get_json()
+
+    sid = data["id"]
+    name = data["name"]
+    course = data["course"]
+    marks = data["marks"]
+
+    cursor.execute(
+        "INSERT INTO students (id, name, course, marks) VALUES (%s, %s, %s, %s)",
+        (sid, name, course, marks)
+    )
+    db.commit()
+
+    return jsonify({"message": "Student added successfully"})
+
+if __name__ == "__main__":
+    app.run(debug=True, port=5001)
+
+------------------------------------index.html---------------------------------------------------
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <title>Student Web App</title>
+    <style>
+        body {
+            font-family: Arial;
+            background: #f1f5f9;
+            margin: 0;
+            padding: 0;
+        }
+
+        header {
+            background: #1e3a8a;
+            color: white;
+            padding: 15px;
+            text-align: center;
+            font-size: 22px;
+        }
+
+        .container {
+            width: 90%;
+            max-width: 900px;
+            margin: 30px auto;
+            background: white;
+            padding: 25px;
+            border-radius: 10px;
+            box-shadow: 0px 4px 10px rgba(0,0,0,0.2);
+        }
+
+        h2 {
+            color: #1e3a8a;
+        }
+
+        input {
+            width: 95%;
+            padding: 10px;
+            margin: 8px 0;
+            border: 1px solid #cbd5e1;
+            border-radius: 8px;
+        }
+
+        button {
+            background: #2563eb;
+            color: white;
+            padding: 10px 18px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        button:hover {
+            background: #1e40af;
+        }
+
+        .msg {
+            padding: 10px;
+            margin-top: 15px;
+            border-radius: 8px;
+            font-weight: bold;
+            display: none;
+        }
+
+        .success {
+            background: #dcfce7;
+            color: #166534;
+        }
+
+        .error {
+            background: #fee2e2;
+            color: #991b1b;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 15px;
+        }
+
+        th {
+            background: #1e3a8a;
+            color: white;
+            padding: 10px;
+        }
+
+        td {
+            padding: 10px;
+            text-align: center;
+            border: 1px solid #cbd5e1;
+        }
+
+        footer {
+            text-align: center;
+            padding: 12px;
+            background: #1e3a8a;
+            color: white;
+            margin-top: 30px;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    Student Management Web Application (MySQL + Flask)
+</header>
+
+<div class="container">
+
+    <h2>Get All Students</h2>
+    <button onclick="getAllStudents()">Show Students</button>
+
+    <h2>Get Student By ID</h2>
+    <input type="number" id="sid" placeholder="Enter Student ID">
+    <button onclick="getStudentById()">Search Student</button>
+
+    <h2>Add New Student</h2>
+    <input type="number" id="newid" placeholder="Enter ID">
+    <input type="text" id="newname" placeholder="Enter Name">
+    <input type="text" id="newcourse" placeholder="Enter Course">
+    <input type="number" id="newmarks" placeholder="Enter Marks">
+    <button onclick="addStudent()">Add Student</button>
+
+    <div id="messageBox" class="msg"></div>
+
+    <h2>Student Records</h2>
+    <table id="studentTable">
+        <thead>
+            <tr>
+                <th>ID</th>
+                <th>Name</th>
+                <th>Course</th>
+                <th>Marks</th>
+            </tr>
+        </thead>
+        <tbody></tbody>
+    </table>
+
+</div>
+
+<footer>
+    Distributed Web App Consuming Flask REST API
+</footer>
+
+<script>
+    const tableBody = document.querySelector("#studentTable tbody");
+    const messageBox = document.getElementById("messageBox");
+
+    function showMessage(text, type) {
+        messageBox.style.display = "block";
+        messageBox.className = "msg " + type;
+        messageBox.innerText = text;
+    }
+
+    function clearTable() {
+        tableBody.innerHTML = "";
+    }
+
+    function addRow(student) {
+        let row = `
+            <tr>
+                <td>${student.id}</td>
+                <td>${student.name}</td>
+                <td>${student.course}</td>
+                <td>${student.marks}</td>
+            </tr>
+        `;
+        tableBody.innerHTML += row;
+    }
+
+    // GET all students
+    function getAllStudents() {
+        fetch("http://localhost:5001/students")
+            .then(response => response.json())
+            .then(data => {
+                clearTable();
+                data.forEach(student => addRow(student));
+                showMessage("All Students Loaded Successfully!", "success");
+            })
+            .catch(error => {
+                showMessage("Error fetching students!", "error");
+            });
+    }
+
+    // GET student by ID
+    function getStudentById() {
+        let sid = document.getElementById("sid").value;
+
+        if (sid === "") {
+            showMessage("Please enter Student ID!", "error");
+            return;
+        }
+
+        fetch("http://localhost:5001/students/" + sid)
+            .then(response => response.json())
+            .then(data => {
+                clearTable();
+
+                if (data.error) {
+                    showMessage("Student Not Found!", "error");
+                } else {
+                    addRow(data);
+                    showMessage("Student Found Successfully!", "success");
+                }
+            })
+            .catch(error => {
+                showMessage("Error fetching student!", "error");
+            });
+    }
+
+    // POST add student
+    function addStudent() {
+        let id = document.getElementById("newid").value;
+        let name = document.getElementById("newname").value;
+        let course = document.getElementById("newcourse").value;
+        let marks = document.getElementById("newmarks").value;
+
+        if (id === "" || name === "" || course === "" || marks === "") {
+            showMessage("Please fill all fields!", "error");
+            return;
+        }
+
+        let studentData = {
+            id: parseInt(id),
+            name: name,
+            course: course,
+            marks: parseInt(marks)
+        };
+
+        fetch("http://localhost:5001/addStudent", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(studentData)
+        })
+        .then(response => response.json())
+        .then(data => {
+            showMessage("Student Added Successfully!", "success");
+            getAllStudents();
+        })
+        .catch(error => {
+            showMessage("Error adding student!", "error");
+        });
+    }
+</script>
+
+</body>
+</html>
+
+---------------------------------------------------------------------------------------------------
+
+pip install flask
+pip install flask-cors
+pip install mysql-connector-python
+
+-------------------------------------------------------------------------------------------------------
+
+python server.py
+
+--------------------------------------------------------------------------------------------------------
